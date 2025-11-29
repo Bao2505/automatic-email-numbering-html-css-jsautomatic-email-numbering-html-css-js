@@ -1,0 +1,208 @@
+<!doctype html>
+<html lang="vi">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width,initial-scale=1" />
+  <title>Đánh số email</title>
+  <link rel="stylesheet" href="index.css">
+</head>
+<body>
+  <div class="container">
+    <header>
+      <div>
+        <h1>Đánh số danh sách email</h1>
+        <p class="lead">Dán danh sách email (mỗi email 1 dòng hoặc phân tách bằng dấu phẩy "," ) <br>→ bấm "<strong style="color: wheat;"><i>Đánh số</i></strong>" để nhận danh sách có số thứ tự.</p>
+      </div>
+    </header>
+    <div class="grid">
+      <div class="card">
+        <label for="input">Danh sách email (dán vào đây)</label>
+        <textarea id="input" placeholder="ví dụ: user@example.com" autofocus></textarea>
+        <div style="display:flex;gap:10px;margin-top:12px">
+          <div style="flex:1">
+            <label class="small">Bắt đầu từ</label>
+            <input id="startAt" type="number" value="1" min="0" />
+          </div>
+          <div style="flex:1">
+            <label class="small">Bước nhảy</label>
+            <input id="step" type="number" value="1" min="1" />
+          </div>
+        </div>
+        <div style="display:flex;gap:10px;margin-top:10px;align-items:center">
+          <label style="margin:0;min-width:120px" class="small">Định dạng</label>
+          <select id="format">
+            <option value="brackets">[1] email@example.com</option>
+            <option value="plain">1. email@example.com</option>
+            <option value="csv">1,email@example.com</option>
+            <option value="tab">1\temail@example.com</option>
+          </select>
+        </div>
+        <div style="display:flex;gap:10px;margin-top:10px;align-items:center">
+          <label style="margin:0;min-width:120px" class="small">Tùy chọn</label>
+          <div style="display:flex;gap:8px;align-items:center">
+            <label class="small"><input id="removeDup" type="checkbox" checked/> Loại trùng</label>
+            <label class="small"><input id="onlyValid" type="checkbox" /> Chỉ giữ email hợp lệ</label>
+          </div>
+        </div>
+        <div class="controls">
+          <button id="numberBtn">Đánh số</button>
+          <button class="ghost" id="clearBtn">Xóa</button>
+          <button class="ghost" id="pasteBtn">Dán từ clipboard</button>
+        </div>
+        <div class="meta" style="margin-top:10px">
+          <div class="small">Số dòng: <span id="count">0</span></div>
+          <div class="small">Email  hợp lệ: <span id="validCount">0</span></div>
+        </div>
+      </div>
+      <div class="card">
+        <label for="output">Kết quả</label>
+        <div id="output" class="output"></div>
+        <div class="meta">
+          <div class="small">Tổng: <span id="outCount">0</span></div>
+          <div style="display:flex;gap:8px">
+            <button id="copyBtn">Sao chép</button>
+            <button id="downloadTxt" class="ghost">Tải .txt</button>
+            <button id="downloadCsv" class="ghost">Tải .csv</button>
+          </div>
+        </div>
+        <details style="margin-top:12px;color:var(--muted)">
+          <summary style="cursor:pointer">Email không hợp lệ (nếu có)</summary>
+          <div id="invalidList" style="margin-top:8px;color:#ffd6d6"></div>
+        </details>
+      </div>
+    </div>
+    <footer>
+      <div class="link">
+        <p>© 2024 Bảo Quốc. <a href="">
+      </div>
+    </footer>
+  </div>
+<script>
+  const input = document.getElementById('input');
+  const output = document.getElementById('output');
+  const numberBtn = document.getElementById('numberBtn');
+  const clearBtn = document.getElementById('clearBtn');
+  const pasteBtn = document.getElementById('pasteBtn');
+  const copyBtn = document.getElementById('copyBtn');
+  const downloadTxt = document.getElementById('downloadTxt');
+  const downloadCsv = document.getElementById('downloadCsv');
+  const countEl = document.getElementById('count');
+  const validCountEl = document.getElementById('validCount');
+  const outCountEl = document.getElementById('outCount');
+  const invalidList = document.getElementById('invalidList');
+  const startAt = document.getElementById('startAt');
+  const step = document.getElementById('step');
+  const format = document.getElementById('format');
+  const removeDup = document.getElementById('removeDup');
+  const onlyValid = document.getElementById('onlyValid');
+  function splitEmails(text){
+    if(!text) return [];
+    // split by newlines, commas, semicolons
+    const parts = text.split(/\r?\n|,|;|\t/).map(s=>s.trim()).filter(Boolean);
+    // further split tokens that contain spaces but look like multiple emails
+    let out = [];
+    parts.forEach(p=>{
+      if(p.includes(' ')){
+        p.split(/\s+/).forEach(q=>{ if(q.trim()) out.push(q.trim()); });
+      } else out.push(p);
+    });
+    return out;
+  }
+  function isValidEmail(e){
+    // simple but practical regex
+    const re = /^[a-zA-Z0-9_.+-]+@[a-zA-Z0-9-]+\.[a-zA-Z0-9-.]+$/;
+    return re.test(e);
+  }
+  function formatLine(idx, email){
+    const fmt = format.value;
+    if(fmt==='plain') return `${idx}. ${email}`;
+    if(fmt==='brackets') return `[${idx}] ${email}`;
+    if(fmt==='csv') return `${idx},${email}`;
+    if(fmt==='tab') return `${idx}\t${email}`;
+    return `${idx}. ${email}`;
+  }
+  function updateCounts(all, validOnly){
+    countEl.textContent = all.length;
+    const valid = all.filter(isValidEmail).length;
+    validCountEl.textContent = valid;
+    outCountEl.textContent = validOnly? valid : all.length;
+  }
+  numberBtn.addEventListener('click', ()=>{
+    const raw = input.value;
+    let arr = splitEmails(raw);
+    updateCounts(arr, onlyValid.checked);
+    if(removeDup.checked){
+      const seen = new Set();
+      arr = arr.filter(x=>{ const k = x.toLowerCase(); if(seen.has(k)) return false; seen.add(k); return true; });
+    }
+    const invalids = [];
+    const start = Number(startAt.value) || 1;
+    const st = Math.max(1, Number(step.value) || 1);
+    const lines = [];
+    let counter = start;
+    for(let e of arr){
+      const valid = isValidEmail(e);
+      if(!valid) invalids.push(e);
+      if(onlyValid.checked && !valid) continue;
+      lines.push(formatLine(counter, e));
+      counter += st;
+    }
+    output.textContent = lines.join('\n') || '(không có kết quả)';
+    invalidList.textContent = invalids.length? invalids.join('\n') : '(không có)';
+    outCountEl.textContent = lines.length;
+  });
+  clearBtn.addEventListener('click', ()=>{ input.value=''; output.textContent=''; invalidList.textContent=''; countEl.textContent='0'; validCountEl.textContent='0'; outCountEl.textContent='0'; });
+  pasteBtn.addEventListener('click', async ()=>{
+    try{
+      const text = await navigator.clipboard.readText();
+      input.value = (input.value? input.value + '\n' : '') + text;
+      const arr = splitEmails(input.value);
+      updateCounts(arr, onlyValid.checked);
+    }catch(e){ alert('Không thể dán từ clipboard — trình duyệt không cho phép.'); }
+  });
+  copyBtn.addEventListener('click', async ()=>{
+    try{
+      await navigator.clipboard.writeText(output.textContent || '');
+      copyBtn.textContent = 'Đã sao chép';
+      setTimeout(()=> copyBtn.textContent = 'Sao chép', 1400);
+    }catch(e){ alert('Không thể sao chép — trình duyệt không cho phép.'); }
+  });
+  function download(filename, content){
+    const a = document.createElement('a');
+    const blob = new Blob([content], {type:'text/plain;charset=utf-8'});
+    a.href = URL.createObjectURL(blob);
+    a.download = filename;
+    document.body.appendChild(a);
+    a.click();
+    URL.revokeObjectURL(a.href);
+    a.remove();
+  }
+  downloadTxt.addEventListener('click', ()=>{
+    const txt = output.textContent || '';
+    download('emails-numbered.txt', txt);
+  });
+  downloadCsv.addEventListener('click', ()=>{
+    // If user selected csv format we just save output; otherwise create CSV with two columns (index, email)
+    const txt = output.textContent || '';
+    if(format.value==='csv' || format.value==='tab'){
+      download('emails-numbered.csv', txt);
+    } else {
+      // try to extract index and email from lines
+      const lines = txt.split(/\r?\n/).map(l=>l.trim()).filter(Boolean);
+      const rows = lines.map(l=>{
+        // try to find first occurrence of email in line
+        const m = l.match(/[a-zA-Z0-9_.+-]+@[a-zA-Z0-9-]+\.[a-zA-Z0-9-.]+/);
+        const email = m? m[0] : '';
+        const idx = l.replace(email,'').replace(/[^0-9]/g,'') || '';
+        return `${idx},${email}`;
+      }).join('\n');
+      download('emails-numbered.csv', rows);
+    }
+  });
+  // live counts when typing
+  input.addEventListener('input', ()=>{ const arr = splitEmails(input.value); updateCounts(arr, onlyValid.checked); });
+  // keyboard shortcut: Ctrl+Enter to number
+  input.addEventListener('keydown', (e)=>{ if((e.ctrlKey||e.metaKey) && e.key === 'Enter') { numberBtn.click(); } });
+</script>
+</body>
+</html>
